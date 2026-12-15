@@ -47,10 +47,45 @@ export async function createPgliteDatabase(dataDir?: string): Promise<Database> 
   };
 }
 
+/**
+ * Connection-string options that only libpq-based clients understand. The postgres.js driver
+ * would send them to the server as settings, which the server rejects — so a standard Neon
+ * string ending in `channel_binding=require` would fail to connect. TLS stays governed by
+ * `sslmode`, which postgres.js handles itself.
+ */
+const LIBPQ_CLIENT_ONLY_PARAMS = [
+  'channel_binding',
+  'gssencmode',
+  'sslcompression',
+  'sslcert',
+  'sslkey',
+  'sslpassword',
+  'sslcrl',
+  'sslsni',
+  'sslrootcert',
+  'requiressl',
+  'krbsrvname'
+];
+
+export function normaliseDatabaseUrl(url: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return url; // leave anything unusual for the driver to report
+  }
+  // `sslrootcert=system` means "verify against the system CA store", i.e. full verification.
+  if (parsed.searchParams.get('sslrootcert') === 'system' && !parsed.searchParams.has('sslmode')) {
+    parsed.searchParams.set('sslmode', 'verify-full');
+  }
+  for (const name of LIBPQ_CLIENT_ONLY_PARAMS) parsed.searchParams.delete(name);
+  return parsed.toString();
+}
+
 export async function createPostgresDatabase(url: string): Promise<Database> {
   const { default: postgres } = await import('postgres');
   // prepare:false keeps compatibility with transaction-mode connection poolers (Supabase, Neon).
-  const sql = postgres(url, { max: 5, prepare: false, idle_timeout: 20, onnotice: () => {} });
+  const sql = postgres(normaliseDatabaseUrl(url), { max: 5, prepare: false, idle_timeout: 20, onnotice: () => {} });
   type Unsafe = { unsafe: (q: string, p?: never[]) => Promise<unknown[]> };
   const wrap = (s: Unsafe): Queryable => ({
     async query<T>(q: string, params: unknown[] = []) {

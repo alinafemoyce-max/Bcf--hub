@@ -1,5 +1,9 @@
 # Woodmill Orders: hosted iPhone demo
 
+> **Status: frozen (15 December 2026).** The Next.js app in the parent `woodmillflow/` folder is now the primary codebase. This page is kept as a working fallback demo. Only safety and data-protection fixes are made here.
+>
+> **Excluded records.** Four orders in the page's database were not created from the demo sample data and may contain real personal data. They are tagged `excluded: true`, with a reason and a timestamp. The page never shows them, so they cannot be opened or changed, and **Reset demo orders** cannot delete them. They have **not** been deleted and are waiting for a decision on deletion.
+
 **Live link:** https://claude.ai/artifact/Dr7RVM9SrFytkjcFEHijo5
 
 `woodmill-orders.html` is a single-page, phone-first version of the woodmill ordering concept. It is published as a claude.ai Artifact, which gives it:

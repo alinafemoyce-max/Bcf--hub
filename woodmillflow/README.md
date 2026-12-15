@@ -102,6 +102,8 @@ If both devices are on the same home Wi-Fi, that works too. Use the `iPhone:` ad
 
 ## Hosted deployment (optional): Vercel + Neon
 
+**Hosting is optional.** The prototype is designed to run locally (`npm run demo`), with no external services. Any hosting must be approved by Sunseeker IT. The steps below show that the app is compatible with a common free setup. They are not a recommendation to host it without that approval.
+
 A hosted version gives you an `https://` web address that works anywhere, including on mobile data. This needs free accounts, so it cannot be done for you automatically. Allow about 20 minutes.
 
 1. **GitHub:** make sure this repository (with the `woodmillflow` folder) is on your GitHub account.
@@ -120,7 +122,7 @@ A hosted version gives you an `https://` web address that works anywhere, includ
 Notes:
 
 - Without a database, the hosted app shows a clear "database not configured" message. It does not quietly lose orders.
-- Any PostgreSQL provider works (Supabase, Neon or another). Set `DATABASE_URL` to its connection string.
+- Any PostgreSQL provider works (Supabase, Neon or another). Set `DATABASE_URL` to its connection string. Use the provider's *pooled* connection string where offered. Neon's standard string, ending in `sslmode=require&channel_binding=require`, works as given: the app removes client-only options that the database driver cannot pass on.
 - Do **not** deploy to company infrastructure or use real data without IT authorisation.
 
 ---

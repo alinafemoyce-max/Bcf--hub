@@ -1,5 +1,24 @@
 # WoodmillFlow: Test Results
 
+## Phase 1 re-test: 15 December 2026
+
+Run in the development container: Linux, Node.js 22.23, Chromium 1243 with Playwright 1.63, and PostgreSQL 16.
+
+| Check | Result |
+| --- | --- |
+| TypeScript | ✅ No errors |
+| ESLint | ✅ No errors, no warnings |
+| Unit + integration, embedded PostgreSQL | ✅ 51 passed, 1 skipped (the Neon connection test needs a real server) |
+| Unit + integration, PostgreSQL 16 server | ✅ 52 passed |
+| End-to-end, embedded database (includes production build) | ✅ 11 passed |
+| End-to-end, PostgreSQL 16 with a Neon-style URL (`sslmode=…&channel_binding=require`) | ✅ 10 passed, 1 skipped (reset screen needs a PIN in hosted mode) |
+| Hosted page browser test (`npm run test:hosted`) | ✅ 23 passed, including excluded records being hidden and surviving a reset |
+| `npm audit` (all dependencies) | ✅ 0 vulnerabilities |
+
+Not tested: a real Neon or Vercel deployment (no accounts are used, by decision), and a physical iPhone.
+
+---
+
 **Run on:** 12 October 2026, development container (Linux, Node.js 22.22, Chromium 141 via Playwright 1.56)
 **Commands:** see [README → Testing](../README.md#testing)
 

@@ -166,6 +166,24 @@ await step('15. new employee with no orders', async () => {
   const emptyText = await fresh.locator('.empty').innerText();
   check('15. empty My Orders message', emptyText.includes("You haven't placed any orders yet"), emptyText.replace(/\n/g, ' '));
 });
+await step('18. excluded records stay hidden and survive a demo reset', async () => {
+  const viewer = await session({ width: 390, height: 844 }, true);
+  await viewer.goto('http://app.test/#mine');
+  await viewer.fill('#f-mine', '777777'); await viewer.click('.searchbar button');
+  await viewer.waitForSelector('.empty', T);
+  check('18a. excluded order not shown in My Orders', (await viewer.locator('.order-card').count()) === 0);
+  await mill.goto('http://app.test/#mill');
+  if (await mill.locator('[data-act="operator-on"]').count()) await mill.click('[data-act="operator-on"]');
+  await mill.click('[data-act="filter"][data-v="all"]');
+  await mill.waitForSelector('article.job', T);
+  check('18b. excluded order not shown on dashboard', (await mill.locator('article.job[data-ref="WM-90001"]').count()) === 0);
+  await mill.click('[data-act="reset-arm"]'); await mill.click('[data-act="reset-go"]');
+  await mill.waitForFunction(() => document.querySelector('#toast')?.textContent.includes('Demo orders reset'), null, T);
+  const demoCount = (JSON.parse(JSON.stringify(store.get('config/demo'))).orders || []).length;
+  const orders = [...store.keys()].filter(k => k.startsWith('orders/'));
+  check('18c. reset keeps the excluded record unchanged', store.has('orders/WM-90001') && store.get('orders/WM-90001').excluded === true);
+  check('18d. reset restores demo orders and removes demo-session orders', orders.length === demoCount + 1, `${orders.length} vs ${demoCount + 1}`);
+});
 for (const w of [320, 375, 390, 430]) {
   await phone.setViewportSize({ width: w, height: 800 });
   for (const v of ['home', 'order', 'mine', 'mill']) {

@@ -465,6 +465,9 @@ button.order-card { background: #fff; border-radius: var(--radius); }
   // The database hands out READ-ONLY (frozen) documents. Copy each one into a plain object
   // before adding fields; writing to the original throws and stops the order list loading.
   function toOrder(d) { return Object.assign({}, d.data(), { id: d.id }); }
+  // Records tagged "excluded" (kept for review, not part of the demonstration) are never shown,
+  // so they cannot be opened, changed, or deleted by "Reset demo orders".
+  function visibleOrders(snap) { return snap.docs.map(toOrder).filter(function (o) { return !o.excluded; }); }
   function logError(where, e) { try { console.error('[woodmill] ' + where, e && e.code, e && e.message, e); } catch (x) { /* ignore */ } }
 
   function applyOrders(list) {
@@ -484,7 +487,7 @@ button.order-card { background: #fff; border-radius: var(--radius); }
   // Live updates, with an automatic re-subscribe if the connection drops.
   function subscribe() {
     ordersQuery().onSnapshot(function (snap) {
-      try { applyOrders(snap.docs.map(toOrder)); }
+      try { applyOrders(visibleOrders(snap)); }
       catch (e) { logError('could not show orders', e); S.ordersState = 'error'; render(); }
     }, function (e) {
       logError('live order updates stopped', e);
@@ -496,7 +499,7 @@ button.order-card { background: #fff; border-radius: var(--radius); }
   function pollOrders() {
     if (S.db && !document.hidden && (S.view === 'mine' || S.view === 'mill')) {
       ordersQuery().get().then(function (snap) {
-        var list = snap.docs.map(toOrder);
+        var list = visibleOrders(snap);
         if (JSON.stringify(list) !== JSON.stringify(S.orders)) applyOrders(list);
       }, function (e) { logError('background refresh failed', e); });
     }
@@ -1055,7 +1058,7 @@ button.order-card { background: #fff; border-radius: var(--radius); }
       case 'close-detail': S.detailRef = null; render(); break;
       case 'refresh':
         if (S.db) { ordersQuery().get().then(function (snap) {
-          applyOrders(snap.docs.map(toOrder)); toast('Up to date');
+          applyOrders(visibleOrders(snap)); toast('Up to date');
         }, function (e) { logError('refresh failed', e); toast('Could not refresh. Check your signal.'); }); }
         break;
       case 'operator-on': S.operator = true; try { sessionStorage.setItem('wo.operator', '1'); } catch (e2) { /* ignore */ } render(); break;
