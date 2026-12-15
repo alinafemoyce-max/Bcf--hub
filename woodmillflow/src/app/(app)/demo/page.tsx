@@ -2,19 +2,21 @@ import type { Metadata } from 'next';
 import { Database, ShieldCheck, UserRound } from 'lucide-react';
 import { PageHeader } from '@/components/page-header';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { RoleSwitch } from '@/components/app-shell';
+import { IdentityPicker } from '@/components/app-shell';
 import { ResetDemo } from '@/components/reset-demo';
 import { getDb, storageDescription } from '@/server/db';
-import { getDemoRole, isDemoMode } from '@/server/session';
-import { DEMO_EMPLOYEE, DEMO_OPERATOR } from '@/lib/config';
+import { getCurrentUser, isDemoMode } from '@/server/session';
+import { listDemoIdentitiesWithAreas } from '@/server/org';
+import { ROLE_LABELS } from '@/lib/domain';
 import { formatUkDateTime } from '@/lib/format';
 
 export const metadata: Metadata = { title: 'Demo Settings' };
 export const dynamic = 'force-dynamic';
 
 export default async function DemoPage() {
-  const role = await getDemoRole();
+  const user = await getCurrentUser().catch(() => null);
   const demo = isDemoMode();
+  let identities: Awaited<ReturnType<typeof listDemoIdentitiesWithAreas>> = [];
   let storage = 'Unavailable';
   let orderCount: number | null = null;
   let kind: 'pglite' | 'postgres' | null = null;
@@ -24,6 +26,7 @@ export default async function DemoPage() {
     storage = storageDescription(db.kind);
     const [row] = await db.query<{ n: number }>('SELECT count(*)::int AS n FROM orders');
     orderCount = row.n;
+    identities = await listDemoIdentitiesWithAreas(db);
   } catch (e) {
     storage = (e as Error).message;
   }
@@ -33,30 +36,77 @@ export default async function DemoPage() {
   return (
     <>
       <PageHeader eyebrow="Demonstration" title="Demo Settings" description="Controls for presenting the concept. None of these exist in a production system." />
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2 [&>*]:min-w-0">
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <UserRound className="size-5 text-marine" aria-hidden /> Demo sign-in (simulated)
+              </CardTitle>
+              <CardDescription>
+                Choose who you are acting as. There is no password: this is a demonstration convenience, not security. The server
+                checks every action against the chosen person’s role and approval areas, which are stored in the database.
+              </CardDescription>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="max-w-md">
+              <IdentityPicker user={user} identities={identities} compact />
+            </div>
+            <div className="overflow-x-auto rounded-lg border border-line">
+              <table className="w-full min-w-[560px] text-left text-sm" data-testid="identities-table">
+                <thead className="bg-surface text-xs uppercase tracking-wide text-muted">
+                  <tr>
+                    <th className="px-3 py-2 font-semibold">Fictional person</th>
+                    <th className="px-3 py-2 font-semibold">Role</th>
+                    <th className="px-3 py-2 font-semibold">Can approve urgent requests for</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {identities.map((i) => (
+                    <tr key={i.id}>
+                      <td className="px-3 py-2">
+                        <span className="font-semibold text-ink">{i.name}</span>
+                        <span className="block text-xs text-muted tabular">
+                          Clock {i.clock_number}
+                          {i.job_title ? ` · ${i.job_title}` : ''}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2">{ROLE_LABELS[i.role]}</td>
+                      <td className="px-3 py-2 text-muted">{i.areas.length ? i.areas.join(', ') : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="rounded-lg bg-warn-50 px-3.5 py-2.5 text-sm text-ink">
+              With <code className="font-semibold">DEMO_MODE=false</code> the picker is switched off and every protected action is refused
+              until company sign-in (for example Microsoft Entra ID) is connected. The organisation structure shown is invented and has
+              not been validated with Sunseeker.
+            </p>
+          </CardContent>
+        </Card>
+
         <Card>
           <CardHeader>
             <div>
               <CardTitle className="flex items-center gap-2">
-                <UserRound className="size-5 text-marine" aria-hidden /> Demo role
+                <ShieldCheck className="size-5 text-marine" aria-hidden /> What is real, what is simulated
               </CardTitle>
-              <CardDescription>Switch between the two fictional users without a password.</CardDescription>
             </div>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <RoleSwitch role={role} compact />
-            <ul className="space-y-1.5 text-sm text-muted">
-              <li>
-                <span className="font-semibold text-ink">Employee:</span> {DEMO_EMPLOYEE.name}, clock no. {DEMO_EMPLOYEE.clockNumber},{' '}
-                {DEMO_EMPLOYEE.department}, {DEMO_EMPLOYEE.productionLine}
-              </li>
-              <li>
-                <span className="font-semibold text-ink">Operator:</span> {DEMO_OPERATOR.name}, {DEMO_OPERATOR.role}
-              </li>
-            </ul>
-            <p className="rounded-lg bg-warn-50 px-3.5 py-2.5 text-sm text-ink">
-              This switch is a demonstration convenience, not sign-in. With <code className="font-semibold">DEMO_MODE=false</code> it is
-              disabled and operator functions refuse access until enterprise authentication is added.
+          <CardContent className="space-y-3 text-sm text-ink">
+            <p>
+              <span className="font-semibold text-ok">Working:</span> order submission, the seven-stage workflow, urgent-request
+              approval by area, completion dates, overdue flags, the audit history, and permission checks on the server and in the database.
+            </p>
+            <p>
+              <span className="font-semibold text-warn">Simulated:</span> sign-in (demo identities, no password), notifications
+              (shown on the tracking page only; no email or Teams), and all people, sheds, departments, teams and orders.
+            </p>
+            <p>
+              <span className="font-semibold text-muted">Demonstration defaults, not targets:</span> 2 working-day turnaround,
+              16:00 end of shift, Monday–Friday working days.
             </p>
           </CardContent>
         </Card>

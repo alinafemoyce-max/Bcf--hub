@@ -81,14 +81,14 @@ await step('4. order appears in My Orders', async () => {
   await phone.click('[data-act="close-detail"]');
   await phone.waitForSelector(`.order-card[data-ref="${ref1}"]`, T);
   const txt = await phone.locator(`.order-card[data-ref="${ref1}"]`).innerText();
-  check('4. order appears in My Orders with material, qty, status', txt.includes('Plywood') && txt.includes('3 ×') && txt.includes('Pending'));
+  check('4. order appears in My Orders with material, qty, status', txt.includes('Plywood') && txt.includes('3 ×') && txt.includes('Submitted'));
 });
 await step('5. order appears on operator dashboard (separate session)', async () => {
   await mill.goto('http://app.test/#mill');
   await mill.click('[data-act="operator-on"]');
   await mill.waitForSelector(`article.job[data-ref="${ref1}"]`, T);
   const t = await mill.locator(`article.job[data-ref="${ref1}"]`).innerText();
-  check('5. same order on operator dashboard with clock, sizes, qty, time', ['990011', '800', '400', '18', 'Birch plywood', 'Pending'].every(s => t.includes(s)));
+  check('5. same order on operator dashboard with clock, sizes, qty, time', ['990011', '800', '400', '18', 'Birch plywood', 'Submitted'].every(s => t.includes(s)));
 });
 await step('6-7. In Progress reflected for employee', async () => {
   await mill.locator(`article.job[data-ref="${ref1}"] [data-act="advance"]`).click();
@@ -132,13 +132,13 @@ await step('12. completed status', async () => {
   await mill.locator(`article.job[data-ref="${ref1}"] [data-act="advance"]`).click();
   await mill.click('[data-act="filter"][data-v="collected"]');
   await mill.waitForSelector(`article.job[data-ref="${ref1}"][data-status="collected"]`, T);
-  await phone.waitForFunction((r) => document.querySelector(`.order-card[data-ref="${r}"]`)?.innerText.includes('Completed'), ref1, T);
-  check('12. Completed shows in both views', true);
+  await phone.waitForFunction((r) => document.querySelector(`.order-card[data-ref="${r}"]`)?.innerText.includes('Collected'), ref1, T);
+  check('12. Collected shows in both views', true);
 });
 await step('13. order detail opens with full specification', async () => {
   await phone.click(`.order-card[data-ref="${ref2}"]`);
   const t = await phone.locator('main').innerText();
-  check('13. employee order detail shows full spec', ['Moisture-resistant MDF', '600', '250', '12', 'Pending'].every(s => t.includes(s)));
+  check('13. employee order detail shows full spec', ['Moisture-resistant MDF', '600', '250', '12', 'Submitted'].every(s => t.includes(s)));
   await phone.click('[data-act="close-detail"]');
 });
 await step('14. save failure shows error, keeps data, retry works', async () => {
@@ -188,8 +188,9 @@ for (const w of [320, 375, 390, 430]) {
   await phone.setViewportSize({ width: w, height: 800 });
   for (const v of ['home', 'order', 'mine', 'mill']) {
     await phone.goto(`http://app.test/#${v}`); await phone.waitForTimeout(500);
-    const [sw, iw] = await phone.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
-    if (sw > iw) check(`no overflow ${v} @${w}`, false, `${sw}>${iw}`);
+    // Compare with the DEVICE width: mobile emulation (like iPhone Safari) widens the page when content is too wide.
+    const [sw, layout] = await phone.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+    if (sw > w || layout > w) check(`no overflow ${v} @${w}`, false, `page ${Math.max(sw, layout)}px > ${w}px screen`);
   }
 }
 check('16. no horizontal overflow at 320/375/390/430', !results.some(r => r.startsWith('FAIL no overflow')));

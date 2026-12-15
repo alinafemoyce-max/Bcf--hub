@@ -34,10 +34,10 @@ const STEPS: { time: string; title: string; device: string; doThis: string[]; sa
     title: 'Show the woodmill operator experience',
     device: 'Laptop — Work Queue',
     doThis: [
-      'Switch to “Woodmill Operator” (top right). A “New request received” notice appears within a few seconds.',
+      'In “Demo sign-in (simulated)”, choose Sam Morgan — Woodmill Operator. A “New request received” notice appears within a few seconds.',
       'Click the “New Requests” summary card to show only new orders.',
       'Open the new order: point out clock number, line, every item and its measurements.',
-      'Click “Accept Request”, then “Start Cutting”, then “Mark Ready for Collection”.'
+      'Click “Accept & Confirm Date” (the woodmill confirms the completion date), then “Start Cutting”, then “Mark Ready for Collection”.'
     ],
     say:
       'The operator sees every request in one queue, sorted by priority and age. Each status change is saved with a time and who made it, so there is a record of every job.'
@@ -75,7 +75,7 @@ const CHECKLIST = [
   'App running and the home page opens on both laptop and iPhone.',
   'QR code scanned once on the iPhone to confirm it opens the request form.',
   'Demo data reset (Demo Settings → Reset demo data) so the queue starts from the ten sample orders.',
-  'Laptop browser on the Work Queue in the Woodmill Operator role, ready to switch to.',
+  'Laptop browser on the Work Queue, signed in (simulated) as Sam Morgan — Woodmill Operator.',
   'Notifications silenced on both devices.'
 ];
 

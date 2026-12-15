@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
 import { getDb } from '@/server/db';
-import { handler, readJson, requireOperator } from '@/server/http';
+import { context, handler, readJson } from '@/server/http';
 import { createOrder, getNewestOrder, getStatusCounts, listOrders } from '@/server/orders';
 import { idempotencyKeySchema, orderSchema } from '@/lib/validation';
 import { ORDER_STATUSES, type OrderStatus } from '@/lib/domain';
@@ -16,18 +16,20 @@ export const POST = handler(async (req: NextRequest) => {
   return NextResponse.json({ order, created }, { status: created ? 201 : 200 });
 });
 
-/** Operator work queue. */
+/** The order queue, limited to what the signed-in person may see (checked in the service layer). */
 export const GET = handler(async (req: NextRequest) => {
-  const { db } = await requireOperator();
+  const { db, user } = await context();
   const params = req.nextUrl.searchParams;
   const status = (params.get('status') ?? '')
     .split(',')
     .filter((s): s is OrderStatus => (ORDER_STATUSES as readonly string[]).includes(s));
-  const search = (params.get('q') ?? '').slice(0, 80);
-  const [orders, summary, newest] = await Promise.all([
-    listOrders(db, { status, search }),
-    getStatusCounts(db),
-    getNewestOrder(db)
-  ]);
+  const filters = {
+    status,
+    search: (params.get('q') ?? '').slice(0, 80),
+    overdueOnly: params.get('overdue') === '1',
+    awaitingApproval: params.get('approval') === '1'
+  };
+  const orders = await listOrders(db, user, filters);
+  const [summary, newest] = await Promise.all([getStatusCounts(db, user), getNewestOrder(db, user!)]);
   return NextResponse.json({ orders, summary, newest, serverTime: new Date().toISOString() });
 });

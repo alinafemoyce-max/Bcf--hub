@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { expectNoHorizontalOverflow, fillItem, newLaptop, newPhone, ukToday } from './helpers';
+import { expectNoHorizontalOverflow, fillEmployee, fillItem, newLaptop, newPhone, ukToday } from './helpers';
 
 test.beforeAll(async ({ request }) => {
   const pin = process.env.E2E_DATABASE_URL ? (process.env.E2E_RESET_PIN ?? 'e2e-pin') : undefined;
@@ -18,11 +18,7 @@ test('complete workflow: iPhone employee and laptop operator share the same orde
   await expect(phone.getByRole('heading', { name: 'New Woodmill Request' })).toBeVisible();
 
   // 2. Employee information (fictional clock number).
-  await phone.getByLabel('Clock number').fill('246810');
-  await phone.getByLabel('Employee name').fill('Casey Lane');
-  await phone.getByLabel('Department / shed').selectOption({ label: 'Shed 2' });
-  await phone.getByLabel('Production line').selectOption({ label: 'Manhattan 68' });
-  await phone.getByLabel('Boat / hull reference').fill('M68-DEMO-21');
+  await fillEmployee(phone, { clock: '246810', name: 'Casey Lane', shed: 'Shed 2', department: 'Interior Joinery', line: 'Manhattan 68', hull: 'M68-DEMO-21' });
 
   // 3. Two different cutting items.
   await fillItem(phone, 0, { category: 'Plywood', description: 'Birch plywood', thickness: '18', length: '800', width: '400', quantity: '3' });
@@ -70,7 +66,11 @@ test('complete workflow: iPhone employee and laptop operator share the same orde
 
   // 8–10. Accept → In Progress → Ready for Collection.
   await detail.getByTestId('action-accepted').click();
+  // No date was requested, so the woodmill's standard turnaround is proposed; confirm it.
+  await expect(laptop.getByTestId('dialog-date')).not.toHaveValue('');
+  await laptop.getByTestId('dialog-confirm').click();
   await expect(detail).toHaveAttribute('data-order-status', 'accepted');
+  await expect(detail.getByTestId('confirmed-date')).toContainText(/\d{2}\/\d{2}\/\d{4}/);
   await detail.getByTestId('action-in_progress').click();
   await expect(detail).toHaveAttribute('data-order-status', 'in_progress');
   await detail.getByTestId('action-ready').click();
@@ -98,7 +98,7 @@ test('complete workflow: iPhone employee and laptop operator share the same orde
   await expect(phone.getByTestId('tracking-status-text')).toContainText('Collected');
   await expect(phone.locator('[data-step="collected"]')).toHaveAttribute('data-state', 'done');
   await laptop.reload();
-  await laptop.getByRole('tab', { name: 'Completed' }).click();
+  await laptop.getByRole('tab', { name: 'Collected', exact: true }).click();
   const done = laptop.locator(`[data-testid="queue-item"][data-reference="${reference}"]`);
   await expect(done).toHaveAttribute('data-status', 'collected');
   await done.getByRole('button').click();
@@ -116,7 +116,8 @@ test('the request form explains what is missing', async ({ browser }) => {
   await phone.getByTestId('review-request').click();
   await expect(phone.getByText('Enter your clock number')).toBeVisible();
   await expect(phone.getByText('Enter your name')).toBeVisible();
-  await expect(phone.getByText('Choose your department or shed')).toBeVisible();
+  await expect(phone.getByText('Choose your shed', { exact: true })).toBeVisible();
+  await expect(phone.getByText('Choose your department', { exact: true })).toBeVisible();
   await expect(phone.getByText('Choose a material category', { exact: true })).toBeVisible();
   await phone.getByLabel('Clock number').fill('12');
   await expect(phone.getByText(/Clock number must be 4–8 digits/)).toBeVisible();

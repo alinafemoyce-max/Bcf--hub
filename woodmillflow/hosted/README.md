@@ -2,6 +2,8 @@
 
 > **Status: frozen (15 December 2026).** The Next.js app in the parent `woodmillflow/` folder is now the primary codebase. This page is kept as a working fallback demo. Only safety and data-protection fixes are made here.
 >
+> **Differences from the main app.** This fallback keeps a simpler four-step status path: Submitted → In Progress → Ready for Collection → Collected. Its wording matches the main app. It has no Accepted, On Hold or Cancelled statuses, no urgent-request approvals, no confirmed completion dates and no role checks, because it runs on a claude.ai page that cannot verify Sunseeker identities. Use the Next.js app to demonstrate approvals and permissions.
+>
 > **Excluded records.** Four orders in the page's database were not created from the demo sample data and may contain real personal data. They are tagged `excluded: true`, with a reason and a timestamp. The page never shows them, so they cannot be opened or changed, and **Reset demo orders** cannot delete them. They have **not** been deleted and are waiting for a decision on deletion.
 
 **Live link:** https://claude.ai/artifact/Dr7RVM9SrFytkjcFEHijo5

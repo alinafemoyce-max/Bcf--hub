@@ -18,10 +18,12 @@ export interface ItemValues {
 export interface FormValues {
   clockNumber: string;
   employeeName: string;
+  shedId: string;
   departmentId: string;
   productionLineId: string;
   hullReference: string;
   dateRequired: string;
+  timeRequired: string;
   requestedPriority: RequestedPriority;
   urgentReason: string;
   notes: string;
@@ -42,9 +44,10 @@ export const emptyItem = (): ItemValues => ({
   notes: ''
 });
 
-export const emptyOrder = (): Omit<FormValues, 'clockNumber' | 'employeeName' | 'departmentId' | 'productionLineId'> => ({
+export const emptyOrder = (): Omit<FormValues, 'clockNumber' | 'employeeName' | 'shedId' | 'departmentId' | 'productionLineId'> => ({
   hullReference: '',
   dateRequired: '',
+  timeRequired: '',
   requestedPriority: 'normal',
   urgentReason: '',
   notes: '',

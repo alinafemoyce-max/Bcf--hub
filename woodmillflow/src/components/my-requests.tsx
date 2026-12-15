@@ -31,7 +31,7 @@ export function MyRequests({ demoEmployee }: { demoEmployee: boolean }) {
           <h2 className="mt-3 font-semibold text-navy">No requests on this device yet</h2>
           <p className="mx-auto mt-1 max-w-sm text-sm text-muted">
             Requests you submit from this phone or computer appear here.
-            {!demoEmployee && ' Switch to the Employee demo role to see Alex Taylor’s sample requests.'}
+            {!demoEmployee && ' Choose a demo identity (for example Alex Taylor) to see that person’s sample requests.'}
           </p>
           <Link href="/request" className={cn(buttonVariants({ size: 'lg' }), 'mt-5')}>
             <ClipboardPlus aria-hidden /> New Request

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
-import { expectNoHorizontalOverflow, newPhone } from './helpers';
+import { expectNoHorizontalOverflow, newPhone, signInAs } from './helpers';
 
 test('QR code decodes to the employee request form address', async ({ browser }) => {
   const phone = await newPhone(browser);
@@ -27,9 +27,21 @@ for (const width of [375, 390, 430]) {
       await phone.waitForLoadState('networkidle');
       await expectNoHorizontalOverflow(phone);
     }
+    // Approvals and configuration pages (signed in as the matching demo identities).
+    await signInAs(phone, 'Jamie Clarke');
+    for (const path of ['/approvals', '/demo']) {
+      await phone.goto(path);
+      await phone.waitForLoadState('networkidle');
+      await expectNoHorizontalOverflow(phone);
+    }
+    await signInAs(phone, 'Robin Hale');
+    await phone.goto('/admin');
+    await expect(phone.getByTestId('approvers')).toBeVisible();
+    await expectNoHorizontalOverflow(phone);
+    // Switch identity through the mobile menu, as a presenter would.
     await phone.goto('/demo');
     await phone.getByTestId('mobile-menu').click();
-    await phone.getByRole('dialog').getByTestId('role-operator').click();
+    await phone.getByRole('dialog').getByTestId('identity-picker-menu').selectOption({ label: 'Sam Morgan — Woodmill Operator' });
     await expect(phone).toHaveURL(/\/operator/);
     await expect(phone.getByTestId('queue-item').first()).toBeVisible();
     await expectNoHorizontalOverflow(phone);
@@ -39,8 +51,8 @@ for (const width of [375, 390, 430]) {
   });
 }
 
-test('operator API refuses requests without the operator role', async ({ request }) => {
-  const res = await request.get('/api/orders', { headers: { cookie: 'wf_role=employee' } });
+test('operator API refuses requests without a signed-in role', async ({ request }) => {
+  const res = await request.get('/api/orders', { headers: { cookie: 'wf_role=operator; wf_user=not-a-real-user' } });
   expect(res.status()).toBe(403);
 });
 

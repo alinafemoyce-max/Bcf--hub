@@ -4,6 +4,9 @@ import { DemoNotice, Wordmark } from '@/components/brand';
 import { EnterRoleButton } from '@/components/enter-role';
 import { QrImage } from '@/components/qr';
 import { resolvePublicUrl, withAccessKey } from '@/server/public-url';
+import { getDb } from '@/server/db';
+import { listDemoIdentities } from '@/server/org';
+import { DEMO_EMPLOYEE, DEMO_OPERATOR } from '@/lib/config';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,6 +20,12 @@ const STEPS = [
 export default async function LandingPage() {
   const info = await resolvePublicUrl();
   const orderUrl = withAccessKey(`${info.baseUrl}/request`);
+  const identities = await listDemoIdentities(await getDb()).catch(() => []);
+  const byClock = (clock: string) => identities.find((i) => i.clock_number === clock)?.id;
+  const firstOf = (role: string) => identities.find((i) => i.role === role);
+  const teamLeader = firstOf('team_leader');
+  const manager = identities.find((i) => i.role === 'manager' && i.job_title === 'Operations Manager') ?? firstOf('manager');
+  const admin = firstOf('admin');
   return (
     <div className="min-h-dvh bg-surface">
       {/* Hero */}
@@ -51,18 +60,31 @@ export default async function LandingPage() {
             eyebrow="For production employees"
             title="Employee Portal"
             text="Create and track woodmill cutting requests."
-            action={<EnterRoleButton role="employee" label="Submit a Request" href="/request" testId="enter-employee" />}
-            footer={`Demo identity: Alex Taylor · clock no. 123456 · Shed 2`}
+            action={<EnterRoleButton userId={byClock(DEMO_EMPLOYEE.clockNumber)} label="Submit a Request" href="/request" testId="enter-employee" />}
+            footer={`Demo identity: ${DEMO_EMPLOYEE.name} · clock no. ${DEMO_EMPLOYEE.clockNumber} · ${DEMO_EMPLOYEE.shed}`}
           />
           <RoleCard
             icon={Factory}
             eyebrow="For the woodmill"
             title="Woodmill Operator"
             text="Manage incoming cutting jobs and update their progress."
-            action={<EnterRoleButton role="operator" label="Open Work Queue" href="/operator" testId="enter-operator" />}
-            footer="Demo identity: Sam Morgan · Woodmill Operator"
+            action={<EnterRoleButton userId={byClock(DEMO_OPERATOR.clockNumber)} variant="navy" label="Open Work Queue" href="/operator" testId="enter-operator" />}
+            footer={`Demo identity: ${DEMO_OPERATOR.name} · ${DEMO_OPERATOR.role}`}
           />
         </div>
+
+        {/* Other demo roles */}
+        <section className="mt-4 rounded-2xl border border-line bg-white p-5 shadow-card sm:p-6" aria-labelledby="roles">
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
+            <h2 id="roles" className="text-lg font-semibold text-navy">Other demo roles</h2>
+            <p className="text-sm text-muted">Sign-in is simulated. Each role’s permissions are checked by the server.</p>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <EnterRoleButton userId={teamLeader?.id} variant="secondary" size="lg" label={`Team Leader — ${teamLeader?.name ?? ''}`} href="/approvals" testId="enter-team-leader" />
+            <EnterRoleButton userId={manager?.id} variant="secondary" size="lg" label={`Manager — ${manager?.name ?? ''}`} href="/approvals" testId="enter-manager" />
+            <EnterRoleButton userId={admin?.id} variant="secondary" size="lg" label={`Administrator — ${admin?.name ?? ''}`} href="/admin" testId="enter-admin" />
+          </div>
+        </section>
 
         {/* Workflow + QR */}
         <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">

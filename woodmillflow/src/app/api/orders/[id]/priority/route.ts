@@ -1,13 +1,14 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { handler, readJson, requireOperator } from '@/server/http';
-import { setApprovedPriority } from '@/server/orders';
-import { prioritySchema } from '@/lib/validation';
+import { context, handler, readJson } from '@/server/http';
+import { setPriorityException } from '@/server/orders';
+import { priorityExceptionSchema } from '@/lib/validation';
 
 export const dynamic = 'force-dynamic';
 
+/** Authorised exception (raise to Urgent or return to Standard): approvers only, with a justification. */
 export const POST = handler(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
-  const { db, operatorId } = await requireOperator();
-  const { priority } = await readJson(req, prioritySchema);
-  const order = await setApprovedPriority(db, (await ctx.params).id, operatorId, priority);
+  const { db, user } = await context();
+  const body = await readJson(req, priorityExceptionSchema);
+  const order = await setPriorityException(db, user, (await ctx.params).id, body);
   return NextResponse.json({ order });
 });

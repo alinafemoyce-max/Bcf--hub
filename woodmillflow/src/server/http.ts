@@ -1,10 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { ZodError, type ZodType } from 'zod';
 import { DatabaseConfigError, getDb, type Database } from './db';
-import { ServiceError, getUserIdByClock } from './orders';
-import { getDemoRole, isDemoMode } from './session';
+import { ServiceError } from './errors';
+import { getCurrentUser } from './session';
+import type { SignedInUser } from '@/lib/types';
 import { issuesToFieldErrors } from '@/lib/validation';
-import { DEMO_OPERATOR } from '@/lib/config';
 
 const MAX_BODY_BYTES = 64 * 1024;
 
@@ -51,16 +51,8 @@ export async function readJson<T>(req: NextRequest, schema: ZodType<T>): Promise
   return schema.parse(body);
 }
 
-/** Operator-only endpoints. In demo mode this checks the demo role; otherwise access is refused. */
-export async function requireOperator(): Promise<{ db: Database; operatorId: string }> {
-  if (!isDemoMode()) {
-    throw new ServiceError('Operator sign-in is not configured. Enterprise authentication is required outside demo mode.', 403);
-  }
-  if ((await getDemoRole()) !== 'operator') {
-    throw new ServiceError('Switch to the Woodmill Operator demo view to use the work queue.', 403);
-  }
+/** The database plus the signed-in demo identity. Permission checks happen in the service layer. */
+export async function context(): Promise<{ db: Database; user: SignedInUser | null }> {
   const db = await getDb();
-  const operatorId = await getUserIdByClock(db, DEMO_OPERATOR.clockNumber);
-  if (!operatorId) throw new ServiceError('Demo operator account is missing. Reset the demo data.', 500);
-  return { db, operatorId };
+  return { db, user: await getCurrentUser() };
 }

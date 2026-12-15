@@ -2,59 +2,83 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Factory, ShieldAlert } from 'lucide-react';
+import { ShieldAlert, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from './ui/button';
 import { Card, CardContent } from './ui/card';
-import { switchRole } from '@/lib/client';
-import { DEMO_OPERATOR } from '@/lib/config';
+import type { DemoIdentity } from './app-shell';
+import { switchIdentity } from '@/lib/client';
+import { ROLE_LABELS, type UserRole } from '@/lib/domain';
 
-/** Shown when the operator view is opened without the operator demo role. */
-export function OperatorRoleGate({ demoMode }: { demoMode: boolean }) {
+/**
+ * Shown when a page needs a role the current (simulated) sign-in does not have. The server
+ * refuses the page's data anyway; this just offers the matching demo identities.
+ */
+export function SignInGate({
+  title,
+  roles,
+  identities,
+  demoMode
+}: {
+  title: string;
+  roles: UserRole[];
+  identities: DemoIdentity[];
+  demoMode: boolean;
+}) {
   const router = useRouter();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   if (!demoMode) {
     return (
       <Card className="mx-auto max-w-lg">
         <CardContent className="flex gap-4">
           <ShieldAlert className="size-8 shrink-0 text-danger" aria-hidden />
           <div>
-            <h2 className="font-semibold text-navy">Operator sign-in required</h2>
-            <p className="mt-1 text-sm text-muted">Demo mode is switched off and enterprise sign-in has not been configured.</p>
+            <h2 className="font-semibold text-navy">Sign-in required</h2>
+            <p className="mt-1 text-sm text-muted">Demo mode is switched off and company sign-in has not been set up.</p>
           </div>
         </CardContent>
       </Card>
     );
   }
+  const options = identities.filter((i) => roles.includes(i.role));
   return (
     <Card className="mx-auto max-w-lg">
-      <CardContent className="text-center">
-        <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-marine-50 text-marine">
-          <Factory className="size-7" aria-hidden />
-        </span>
-        <h2 className="mt-4 text-xl font-semibold text-navy">Woodmill operator view</h2>
-        <p className="mx-auto mt-1.5 max-w-sm text-sm text-muted">
-          In this demonstration you can switch to the fictional operator, {DEMO_OPERATOR.name}, without a password. A real
-          system would require company sign-in.
+      <CardContent>
+        <h2 className="text-xl font-semibold text-navy">{title}</h2>
+        <p className="mt-1.5 text-sm text-muted">
+          This page is for: {roles.map((r) => ROLE_LABELS[r]).join(', ')}. Choose a fictional demo identity. Sign-in is
+          simulated here; a real system would use company sign-in.
         </p>
-        <Button
-          size="xl"
-          className="mt-6 w-full sm:w-auto"
-          loading={busy}
-          data-testid="continue-as-operator"
-          onClick={async () => {
-            setBusy(true);
-            try {
-              await switchRole('operator');
-              router.refresh();
-            } catch (e) {
-              toast.error((e as Error).message);
-              setBusy(false);
-            }
-          }}
-        >
-          Continue as {DEMO_OPERATOR.name} (demo)
-        </Button>
+        <ul className="mt-5 grid gap-2">
+          {options.map((i) => (
+            <li key={i.id}>
+              <Button
+                variant="secondary"
+                size="lg"
+                className="w-full justify-start"
+                loading={busy === i.id}
+                disabled={busy !== null}
+                data-testid={`sign-in-${i.id}`}
+                onClick={async () => {
+                  setBusy(i.id);
+                  try {
+                    await switchIdentity(i.id);
+                    router.refresh();
+                  } catch (e) {
+                    toast.error((e as Error).message);
+                    setBusy(null);
+                  }
+                }}
+              >
+                {busy !== i.id && <UserRound aria-hidden />}
+                <span className="truncate">
+                  {i.name}
+                  <span className="font-normal text-muted"> — {i.job_title ?? ROLE_LABELS[i.role]}</span>
+                </span>
+              </Button>
+            </li>
+          ))}
+        </ul>
       </CardContent>
     </Card>
   );

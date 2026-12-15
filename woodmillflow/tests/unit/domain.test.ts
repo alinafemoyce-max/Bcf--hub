@@ -1,9 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { allowedTransitions, canTransition, MAIN_PATH, ORDER_STATUSES, TERMINAL_STATUSES } from '@/lib/domain';
+import {
+  allowedTransitions,
+  CANCEL_REASONS,
+  canTransition,
+  HOLD_REASONS,
+  HOLDABLE_STATUSES,
+  MAIN_PATH,
+  ORDER_STATUSES,
+  REASON_REQUIRED,
+  roleCan,
+  TERMINAL_STATUSES
+} from '@/lib/domain';
 import { formatCalendarDate, formatUkDate, formatUkDateTime, formatUkTime, ukCalendarDate } from '@/lib/format';
 
-describe('status transitions', () => {
-  it('allows the operator to follow the main path step by step', () => {
+describe('status transitions (seven-stage workflow)', () => {
+  it('allows the woodmill to follow the main path step by step', () => {
     for (let i = 0; i < MAIN_PATH.length - 1; i++) {
       expect(canTransition(MAIN_PATH[i], MAIN_PATH[i + 1], 'operator')).toBe(true);
     }
@@ -15,20 +26,47 @@ describe('status transitions', () => {
     expect(canTransition('ready', 'in_progress', 'operator')).toBe(false);
     expect(canTransition('in_progress', 'accepted', 'operator')).toBe(false);
   });
-  it('treats collected, rejected and cancelled as final', () => {
+  it('lets the woodmill put active work on hold and resume it only to where it stopped', () => {
+    for (const s of HOLDABLE_STATUSES) expect(canTransition(s, 'on_hold', 'operator')).toBe(true);
+    expect(canTransition('ready', 'on_hold', 'operator')).toBe(false);
+    expect(canTransition('on_hold', 'in_progress', 'operator', { holdFrom: 'in_progress' })).toBe(true);
+    expect(canTransition('on_hold', 'ready', 'operator', { holdFrom: 'in_progress' })).toBe(false);
+    expect(canTransition('on_hold', 'accepted', 'operator', { holdFrom: 'in_progress' })).toBe(false);
+    expect(canTransition('on_hold', 'in_progress', 'requester', { holdFrom: 'in_progress' })).toBe(false);
+  });
+  it('treats Collected and Cancelled as final', () => {
     for (const s of TERMINAL_STATUSES) {
       expect(allowedTransitions(s, 'operator')).toEqual([]);
       expect(allowedTransitions(s, 'requester')).toEqual([]);
     }
   });
-  it('limits requesters to replying to clarification or cancelling before work starts', () => {
+  it('limits requesters to cancelling before the woodmill accepts', () => {
     expect(allowedTransitions('submitted', 'requester')).toEqual(['cancelled']);
-    expect(allowedTransitions('clarification_required', 'requester').sort()).toEqual(['cancelled', 'submitted']);
+    expect(canTransition('on_hold', 'cancelled', 'requester', { holdFrom: 'submitted' })).toBe(true);
+    expect(canTransition('on_hold', 'cancelled', 'requester', { holdFrom: 'accepted' })).toBe(false);
     for (const s of ['accepted', 'in_progress', 'ready'] as const) expect(allowedTransitions(s, 'requester')).toEqual([]);
     expect(canTransition('submitted', 'accepted', 'requester')).toBe(false);
   });
-  it('has a rule for every status', () => {
-    for (const s of ORDER_STATUSES) expect(Array.isArray(allowedTransitions(s, 'operator'))).toBe(true);
+  it('requires a reason for On Hold and Cancelled', () => {
+    expect(REASON_REQUIRED.sort()).toEqual(['cancelled', 'on_hold']);
+    expect(HOLD_REASONS).toContain('Awaiting information');
+    expect(CANCEL_REASONS).toContain('Rejected by woodmill');
+  });
+  it('has exactly the seven agreed statuses', () => {
+    expect([...ORDER_STATUSES]).toEqual(['submitted', 'accepted', 'in_progress', 'ready', 'collected', 'on_hold', 'cancelled']);
+  });
+});
+
+describe('role capabilities', () => {
+  it('gives each role only its own powers', () => {
+    expect(roleCan('operator', 'orders.process')).toBe(true);
+    expect(roleCan('operator', 'priority.approve')).toBe(false);
+    expect(roleCan('team_leader', 'priority.approve')).toBe(true);
+    expect(roleCan('team_leader', 'orders.process')).toBe(false);
+    expect(roleCan('manager', 'priority.approve')).toBe(true);
+    expect(roleCan('employee', 'priority.approve')).toBe(false);
+    expect(roleCan('admin', 'settings.manage')).toBe(true);
+    expect(roleCan('admin', 'orders.process')).toBe(false);
   });
 });
 

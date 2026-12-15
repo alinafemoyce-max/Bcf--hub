@@ -348,12 +348,12 @@ button.order-card { background: #fff; border-radius: var(--radius); }
   var LIMITS = { thick: [0.5, 200], len: [1, 6000], wid: [1, 3000], qty: [1, 500], notes: 500 };
 
   var STATUSES = [
-    { id: 'pending', name: 'Pending', help: 'The woodmill has your order.' },
+    { id: 'pending', name: 'Submitted', help: 'The woodmill has your order.' },
     { id: 'in_progress', name: 'In Progress', help: 'Your material is being cut.' },
     { id: 'ready', name: 'Ready for Collection', help: 'Collect it from the woodmill.' },
-    { id: 'collected', name: 'Completed', help: 'Collected from the woodmill. Order complete.' }
+    { id: 'collected', name: 'Collected', help: 'Collected from the woodmill. Order complete.' }
   ];
-  var NEXT_ACTION = { pending: ['in_progress', 'Start Cutting'], in_progress: ['ready', 'Mark Ready for Collection'], ready: ['collected', 'Mark Completed (collected)'] };
+  var NEXT_ACTION = { pending: ['in_progress', 'Start Cutting'], in_progress: ['ready', 'Mark Ready for Collection'], ready: ['collected', 'Mark Collected'] };
 
   /* ====================================================================== */
 
@@ -739,9 +739,9 @@ button.order-card { background: #fff; border-radius: var(--radius); }
   }
 
   /* ----- woodmill ----- */
-  var FILTERS = [['active', 'All active'], ['pending', 'Pending'], ['in_progress', 'In Progress'], ['ready', 'Ready'], ['collected', 'Completed'], ['all', 'Everything']];
+  var FILTERS = [['active', 'All active'], ['pending', 'Submitted'], ['in_progress', 'In Progress'], ['ready', 'Ready'], ['collected', 'Collected'], ['all', 'Everything']];
   var ORDER_RANK = { pending: 0, in_progress: 1, ready: 2, collected: 3 };
-  var SHORT = { pending: 'Pending', in_progress: 'In Progress', ready: 'Ready', collected: 'Completed' };
+  var SHORT = { pending: 'Submitted', in_progress: 'In Progress', ready: 'Ready', collected: 'Collected' };
 
   function viewMill() {
     if (!S.operator) {
@@ -795,7 +795,7 @@ button.order-card { background: #fff; border-radius: var(--radius); }
         (o.project ? '<div><div class="k">Boat or project</div><div class="v">' + esc(o.project) + '</div></div>' : '') + '</div>' +
       (next ? '<div class="job-actions"><button class="btn btn-xl btn-block btn-next ' + next[0] + '" data-act="advance" data-v="' + esc(o.id) + '"' + (busy ? ' disabled' : '') + '>' + icon(STATUS_ICON[next[0]]) + (busy ? 'Saving…' : esc(next[1])) + '</button>' +
         (o.status !== 'pending' ? '<button class="linkbtn" style="align-self:center" data-act="undo" data-v="' + esc(o.id) + '">' + 'Move back to ' + esc(statusInfo(prevStatus(o.status)).name) + '</button>' : '') + '</div>'
-        : '<p class="muted small" style="margin:0">Completed ' + fWhen(o.updatedAt) + '. <button class="linkbtn" data-act="undo" data-v="' + esc(o.id) + '">Undo</button></p>') +
+        : '<p class="muted small" style="margin:0">Collected ' + fWhen(o.updatedAt) + '. <button class="linkbtn" data-act="undo" data-v="' + esc(o.id) + '">Undo</button></p>') +
       '</article>';
   }
   function prevStatus(s) { var i = ORDER_RANK[s]; return STATUSES[Math.max(0, i - 1)].id; }

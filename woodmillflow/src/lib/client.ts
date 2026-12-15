@@ -84,6 +84,11 @@ export function saveToken(token: string) {
   }
 }
 
-export async function switchRole(role: 'employee' | 'operator') {
-  await api('/api/demo/role', { body: { role } });
+/** Simulated sign-in: choose a fictional demo identity (the server looks up its role and areas). */
+export async function switchIdentity(userId: string) {
+  await api('/api/demo/identity', { body: { userId } });
+}
+
+export async function signOutIdentity() {
+  await api('/api/demo/identity', { method: 'DELETE' });
 }

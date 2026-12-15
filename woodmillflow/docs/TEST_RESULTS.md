@@ -1,5 +1,59 @@
 # WoodmillFlow: Test Results
 
+## Phase 2: 15 December 2026
+
+Run in the development container: Linux, Node.js 22.23, Chromium with Playwright 1.63, and PostgreSQL 16.
+
+| Check | Result |
+| --- | --- |
+| TypeScript and ESLint | ✅ No errors, no warnings |
+| Unit + integration, embedded PostgreSQL | ✅ 83 passed, 1 skipped (the Neon test needs a real server) |
+| Unit + integration, PostgreSQL 16 server | ✅ 84 passed |
+| End-to-end, embedded database (includes production build) | ✅ 16 passed |
+| End-to-end, PostgreSQL 16 with a Neon-style URL | ✅ 15 passed, 1 skipped (the reset screen needs a PIN in hosted mode) |
+| Hosted page browser test | ✅ 23 passed |
+| `npm audit` | ✅ 0 vulnerabilities |
+
+What the Phase 2 tests cover:
+
+- **Unauthorised actions, through the service and through HTTP:**
+  - nobody signed in;
+  - employees and administrators trying to process or approve orders;
+  - the woodmill trying to approve or change priority;
+  - approvers trying to move the workflow or change dates;
+  - a team leader acting outside their area (gets "not found");
+  - non-administrators changing configuration.
+- **Approval routing:**
+  - only the requester's shed, department or team leader, or a manager whose areas cover the order, can decide;
+  - a manager with "all areas" can decide anything;
+  - an area added by an administrator takes effect immediately;
+  - self-approval is blocked in the service, the API, the screen and the database;
+  - a justification is required;
+  - a second decision is refused (409).
+- **Queue order:** approved urgent orders first, then strictly by submission time. Unapproved urgent requests do not move ahead.
+- **Duplicates:**
+  - repeated and simultaneous submissions with the same key return one order;
+  - 80 simultaneous different submissions get 80 unique sequential references.
+- **Deadlines:**
+  - the configurable default (2 working days, weekends and non-working dates skipped, GMT and BST);
+  - a reason is required when the confirmed date differs from the request;
+  - later changes need a reason, are recorded from/to, are refused when stale (409) or in the past, and are shown to the requester;
+  - the overdue rule, including the On Hold setting;
+  - waiting time.
+- **Workflow:**
+  - the full path with who, when and why;
+  - On Hold reasons, and resuming only to the held-from status;
+  - cancel and reject reasons;
+  - conflicting updates from two devices;
+  - requester reply and cancel rules;
+  - internal notes hidden from the requester.
+- **Migration:** an old-style database is upgraded with data converted, not lost, and running it twice is harmless. The database refuses self-approval, unapproved urgency, and holds without a reason.
+- **Phone layout:** no sideways scrolling or clipped content at 375, 390 and 430 px on every screen, including Approvals and Configuration. This uses the corrected check, which compares against the real screen width.
+
+Not tested: a physical iPhone or Safari; a real Vercel or Neon deployment; real company sign-in (it is simulated).
+
+---
+
 ## Phase 1 re-test: 15 December 2026
 
 Run in the development container: Linux, Node.js 22.23, Chromium 1243 with Playwright 1.63, and PostgreSQL 16.

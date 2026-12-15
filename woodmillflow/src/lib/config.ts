@@ -41,7 +41,9 @@ export const ORDER_REFERENCE_PREFIX = 'WM';
 export const DEMO_EMPLOYEE = {
   name: 'Alex Taylor',
   clockNumber: '123456',
-  department: 'Shed 2',
+  shed: 'Shed 2',
+  department: 'Interior Joinery',
+  team: 'Interiors Team A',
   productionLine: 'Manhattan 68'
 } as const;
 

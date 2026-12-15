@@ -2,28 +2,28 @@ import {
   AlertTriangle,
   Ban,
   CheckCircle2,
-  ChevronsUp,
   CircleDot,
+  Clock3,
   Hammer,
-  HelpCircle,
   Inbox,
   type LucideIcon,
-  Minus,
   PackageCheck,
+  PauseCircle,
   ThumbsUp,
   XCircle
 } from 'lucide-react';
-import { PRIORITY_LABELS, STATUS_LABELS, type OperatorPriority, type OrderStatus } from '@/lib/domain';
+import { STATUS_LABELS, type OrderStatus } from '@/lib/domain';
+import type { UrgencyInfo } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
+/** Status colours are always paired with an icon and a word, so they never rely on colour alone. */
 export const STATUS_STYLE: Record<OrderStatus, { icon: LucideIcon; className: string; dot: string }> = {
   submitted: { icon: Inbox, className: 'bg-marine-50 text-marine-700 ring-marine/25', dot: 'bg-marine' },
-  clarification_required: { icon: HelpCircle, className: 'bg-warn-50 text-warn ring-warn/30', dot: 'bg-warn' },
   accepted: { icon: ThumbsUp, className: 'bg-violet-50 text-violet ring-violet/25', dot: 'bg-violet' },
   in_progress: { icon: Hammer, className: 'bg-navy text-white ring-navy', dot: 'bg-navy' },
   ready: { icon: PackageCheck, className: 'bg-ok-50 text-ok ring-ok/30', dot: 'bg-ok' },
   collected: { icon: CheckCircle2, className: 'bg-surface text-muted ring-line-strong', dot: 'bg-subtle' },
-  rejected: { icon: XCircle, className: 'bg-danger-50 text-danger ring-danger/25', dot: 'bg-danger' },
+  on_hold: { icon: PauseCircle, className: 'bg-warn-50 text-warn ring-warn/30', dot: 'bg-warn' },
   cancelled: { icon: Ban, className: 'bg-surface text-muted ring-line-strong', dot: 'bg-subtle' }
 };
 
@@ -48,35 +48,40 @@ export function StatusBadge({ status, size = 'md', className }: { status: OrderS
   );
 }
 
-const PRIORITY_STYLE: Record<OperatorPriority, { icon: LucideIcon; className: string }> = {
-  urgent: { icon: AlertTriangle, className: 'bg-danger text-white ring-danger' },
-  high: { icon: ChevronsUp, className: 'bg-warn-50 text-warn ring-warn/40' },
-  normal: { icon: Minus, className: 'bg-white text-muted ring-line-strong' }
-};
-
-/** Priority uses an icon and a word as well as colour, so it is distinguishable without colour. */
-export function PriorityBadge({ priority, className }: { priority: OperatorPriority; className?: string }) {
-  const p = PRIORITY_STYLE[priority];
-  const Icon = p.icon;
+/** Urgent priority, shown only when an authorised person approved it. */
+export function UrgentBadge({ className }: { className?: string }) {
   return (
-    <span
-      className={cn(
-        'inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-bold uppercase tracking-wide ring-1 ring-inset [&_svg]:size-3.5',
-        p.className,
-        className
-      )}
-    >
-      <Icon aria-hidden />
-      {PRIORITY_LABELS[priority]}
+    <span className={cn('inline-flex items-center gap-1 rounded-md bg-danger px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-white [&_svg]:size-3.5', className)}>
+      <AlertTriangle aria-hidden />
+      Urgent
     </span>
   );
 }
 
-export function RequestedUrgentFlag() {
+/** Urgency request state for orders that are not (yet) urgent. */
+export function UrgencyFlag({ urgency }: { urgency: UrgencyInfo | null }) {
+  if (!urgency || urgency.status === 'approved') return null;
+  const text =
+    urgency.status === 'pending' ? 'Urgent requested — awaiting approval' : urgency.status === 'declined' ? 'Urgent declined' : 'Urgent withdrawn';
   return (
-    <span className="inline-flex items-center gap-1 rounded-md border border-dashed border-danger/50 px-2 py-0.5 text-xs font-semibold text-danger">
-      <CircleDot className="size-3.5" aria-hidden />
-      Requested urgent
+    <span
+      data-urgency={urgency.status}
+      className={cn(
+        'inline-flex items-center gap-1 rounded-md border border-dashed px-2 py-0.5 text-xs font-semibold',
+        urgency.status === 'pending' ? 'border-danger/50 text-danger' : 'border-line-strong text-muted'
+      )}
+    >
+      {urgency.status === 'pending' ? <CircleDot className="size-3.5" aria-hidden /> : <XCircle className="size-3.5" aria-hidden />}
+      {text}
+    </span>
+  );
+}
+
+export function OverdueBadge({ className }: { className?: string }) {
+  return (
+    <span data-overdue="true" className={cn('inline-flex items-center gap-1 rounded-md bg-warn px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-white [&_svg]:size-3.5', className)}>
+      <Clock3 aria-hidden />
+      Overdue
     </span>
   );
 }

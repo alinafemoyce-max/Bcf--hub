@@ -6,9 +6,10 @@ import {
   GRAIN_DIRECTIONS,
   MATERIAL_CATEGORIES,
   MAX_ITEMS_PER_ORDER,
-  OPERATOR_PRIORITIES,
   ORDER_STATUSES,
+  PRIORITIES,
   REQUESTED_PRIORITIES,
+  SCOPE_TYPES,
   thicknessRequired
 } from './domain';
 import { ukCalendarDate } from './format';
@@ -100,6 +101,7 @@ export const orderItemSchema = z
   });
 
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
+const hhmm = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export function orderSchema(options: { today?: string; clockRule?: ClockNumberRule } = {}) {
   return z
@@ -108,7 +110,11 @@ export function orderSchema(options: { today?: string; clockRule?: ClockNumberRu
       employeeName: text(80).pipe(z.string().min(2, 'Enter your name')),
       departmentId: z.preprocess(
         (v) => Number(emptyToUndefined(v) ?? Number.NaN),
-        z.number({ error: 'Choose your department or shed' }).int().positive('Choose your department or shed')
+        z.number({ error: 'Choose your department' }).int().positive('Choose your department')
+      ),
+      shedId: z.preprocess(
+        (v) => Number(emptyToUndefined(v) ?? Number.NaN),
+        z.number({ error: 'Choose your shed' }).int().positive('Choose your shed')
       ),
       productionLineId: z.preprocess(
         (v) => Number(emptyToUndefined(v) ?? Number.NaN),
@@ -124,6 +130,10 @@ export function orderSchema(options: { today?: string; clockRule?: ClockNumberRu
         emptyToUndefined,
         z.string().regex(isoDate, 'Choose a valid date').optional()
       ),
+      timeRequired: z.preprocess(
+        emptyToUndefined,
+        z.string().regex(hhmm, 'Choose a valid time').optional()
+      ),
       requestedPriority: z.enum(REQUESTED_PRIORITIES).default('normal'),
       urgentReason: optionalText(300),
       notes: optionalText(1000),
@@ -135,6 +145,9 @@ export function orderSchema(options: { today?: string; clockRule?: ClockNumberRu
     .superRefine((order, ctx) => {
       if (order.requestedPriority === 'urgent' && (!order.urgentReason || order.urgentReason.length < 5)) {
         ctx.addIssue({ code: 'custom', path: ['urgentReason'], message: 'Briefly explain why this is urgent' });
+      }
+      if (order.timeRequired && !order.dateRequired) {
+        ctx.addIssue({ code: 'custom', path: ['dateRequired'], message: 'Choose the date as well as the time' });
       }
       if (order.dateRequired) {
         const today = options.today ?? ukCalendarDate();
@@ -163,14 +176,60 @@ export const idempotencyKeySchema = z
   .string({ error: 'Missing idempotency key' })
   .regex(/^[A-Za-z0-9_-]{16,80}$/, 'Invalid idempotency key');
 
+/** A completion date and time entered by the woodmill (UK local). */
+export const completionInputSchema = z.object({
+  date: z.string().regex(isoDate, 'Choose a valid date'),
+  time: z.string().regex(hhmm, 'Choose a valid time')
+});
+
+const reasonText = (min: number, message: string) => text(500).pipe(z.string().min(min, message));
+
 export const statusChangeSchema = z.object({
   status: z.enum(ORDER_STATUSES),
   expectedStatus: z.enum(ORDER_STATUSES),
+  /** Required for On Hold and Cancelled. */
+  reason: optionalText(120),
   comment: optionalText(1000),
-  commentInternal: z.boolean().default(false)
+  commentInternal: z.boolean().default(false),
+  /** When accepting: the confirmed completion date (defaults to the requested or standard date). */
+  confirmedCompletion: completionInputSchema.optional(),
+  /** Required when the confirmed date differs from what the requester asked for. */
+  dateReason: optionalText(500)
 });
 
-export const prioritySchema = z.object({ priority: z.enum(OPERATOR_PRIORITIES) });
+export const deadlineChangeSchema = z.object({
+  completion: completionInputSchema,
+  reason: reasonText(5, 'Give the reason for the new date'),
+  /** The confirmed date the operator was looking at (protects against changes from another device). */
+  expectedConfirmedAt: z.string().nullable()
+});
+
+export const urgencyDecisionSchema = z.object({
+  decision: z.enum(['approved', 'declined']),
+  reason: reasonText(5, 'Give a short justification')
+});
+
+export const priorityExceptionSchema = z.object({
+  priority: z.enum(PRIORITIES),
+  reason: reasonText(5, 'Give a short justification')
+});
+
+export const scopeSchema = z.object({
+  userId: z.string().uuid(),
+  type: z.enum(SCOPE_TYPES),
+  areaId: z.number().int().positive().nullable()
+});
+
+export const listNameSchema = z.object({
+  list: z.enum(['sheds', 'departments', 'teams', 'production_lines']),
+  name: text(60).pipe(z.string().min(1, 'Enter a name'))
+});
+
+export const listToggleSchema = z.object({
+  list: z.enum(['sheds', 'departments', 'teams', 'production_lines']),
+  id: z.number().int().positive(),
+  active: z.boolean()
+});
 
 export const requesterReplySchema = z.object({
   message: text(1000).pipe(z.string().min(2, 'Enter a reply'))

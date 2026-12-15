@@ -88,7 +88,7 @@ export function RequestForm({ reference }: { reference: ReferenceData }) {
   const schema = useMemo(() => orderSchema(), []);
   const methods = useForm<FormValues, unknown, OrderData>({
     resolver: zodResolver(schema) as unknown as Resolver<FormValues, unknown, OrderData>,
-    defaultValues: { clockNumber: '', employeeName: '', departmentId: '', productionLineId: '', ...emptyOrder() },
+    defaultValues: { clockNumber: '', employeeName: '', shedId: '', departmentId: '', productionLineId: '', ...emptyOrder() },
     mode: 'onSubmit',
     reValidateMode: 'onChange',
     shouldFocusError: true
@@ -105,6 +105,7 @@ export function RequestForm({ reference }: { reference: ReferenceData }) {
   const [idempotencyKey, setIdempotencyKey] = useState('');
 
   const pieces = (items ?? []).reduce((sum, i) => sum + (Number.parseInt(i.quantity, 10) || 0), 0);
+  const shedName = (id: string | number) => reference.sheds.find((d) => String(d.id) === String(id))?.name ?? '—';
   const deptName = (id: string | number) => reference.departments.find((d) => String(d.id) === String(id))?.name ?? '—';
   const lineName = (id: string | number) => reference.productionLines.find((d) => String(d.id) === String(id))?.name ?? '—';
   const today = ukCalendarDate();
@@ -115,6 +116,8 @@ export function RequestForm({ reference }: { reference: ReferenceData }) {
     const line = reference.productionLines.find((l) => l.name === DEMO_EMPLOYEE.productionLine);
     setValue('clockNumber', DEMO_EMPLOYEE.clockNumber, { shouldValidate: formState.isSubmitted });
     setValue('employeeName', DEMO_EMPLOYEE.name, { shouldValidate: formState.isSubmitted });
+    const shed = reference.sheds.find((d) => d.name === DEMO_EMPLOYEE.shed);
+    if (shed) setValue('shedId', String(shed.id), { shouldValidate: formState.isSubmitted });
     if (dept) setValue('departmentId', String(dept.id), { shouldValidate: formState.isSubmitted });
     if (line) setValue('productionLineId', String(line.id), { shouldValidate: formState.isSubmitted });
   };
@@ -163,6 +166,7 @@ export function RequestForm({ reference }: { reference: ReferenceData }) {
     reset({
       clockNumber: keep.clockNumber,
       employeeName: keep.employeeName,
+      shedId: keep.shedId,
       departmentId: keep.departmentId,
       productionLineId: keep.productionLineId,
       ...emptyOrder()
@@ -188,17 +192,18 @@ export function RequestForm({ reference }: { reference: ReferenceData }) {
                 <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
                   <Summary label="Clock number" value={validated.clockNumber} mono />
                   <Summary label="Employee name" value={validated.employeeName} />
-                  <Summary label="Department / shed" value={deptName(validated.departmentId)} />
+                  <Summary label="Shed" value={shedName(validated.shedId)} />
+                  <Summary label="Department" value={deptName(validated.departmentId)} />
                   <Summary label="Production line" value={lineName(validated.productionLineId)} />
                   <Summary label="Boat / hull reference" value={validated.hullReference ?? 'Not provided'} muted={!validated.hullReference} />
                   <Summary
                     label="Date required"
-                    value={validated.dateRequired ? formatCalendarDate(validated.dateRequired) : 'Not specified'}
+                    value={validated.dateRequired ? `${formatCalendarDate(validated.dateRequired)}${validated.timeRequired ? ` at ${validated.timeRequired}` : ` (by end of shift, ${reference.settings.endOfShift})`}` : 'Not specified'}
                     muted={!validated.dateRequired}
                   />
                   <Summary
                     label="Requested priority"
-                    value={validated.requestedPriority === 'urgent' ? 'Urgent' : 'Normal'}
+                    value={validated.requestedPriority === 'urgent' ? 'Urgent — needs approval' : 'Standard (first come, first served)'}
                     className="col-span-2 sm:col-span-1"
                   />
                   {validated.requestedPriority === 'urgent' && (
@@ -298,7 +303,17 @@ export function RequestForm({ reference }: { reference: ReferenceData }) {
                       {...register('employeeName')}
                     />
                   </Field>
-                  <Field label="Department / shed" htmlFor="departmentId" error={formState.errors.departmentId?.message}>
+                  <Field label="Shed" htmlFor="shedId" error={formState.errors.shedId?.message}>
+                    <Select id="shedId" aria-invalid={Boolean(formState.errors.shedId)} {...register('shedId')}>
+                      <option value="">Select shed…</option>
+                      {reference.sheds.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <Field label="Department" htmlFor="departmentId" error={formState.errors.departmentId?.message}>
                     <Select id="departmentId" aria-invalid={Boolean(formState.errors.departmentId)} {...register('departmentId')}>
                       <option value="">Select department…</option>
                       {reference.departments.map((d) => (
@@ -318,13 +333,7 @@ export function RequestForm({ reference }: { reference: ReferenceData }) {
                       ))}
                     </Select>
                   </Field>
-                  <Field
-                    label="Boat / hull reference"
-                    htmlFor="hullReference"
-                    optional
-                    error={formState.errors.hullReference?.message}
-                    className="sm:col-span-2"
-                  >
+                  <Field label="Boat / hull number" htmlFor="hullReference" optional error={formState.errors.hullReference?.message}>
                     <Input id="hullReference" autoComplete="off" autoCapitalize="characters" maxLength={40} placeholder="e.g. M68-DEMO-07" {...register('hullReference')} />
                   </Field>
                 </div>
@@ -339,20 +348,26 @@ export function RequestForm({ reference }: { reference: ReferenceData }) {
                   <AutoField icon={Hash} label="Order reference" value="Assigned when you submit" />
                   <AutoField icon={CalendarClock} label="Date & time submitted" value="Recorded automatically (UK time)" />
                 </div>
+                <div className="grid grid-cols-2 gap-3 sm:max-w-md">
+                  <Field label="Date needed" htmlFor="dateRequired" optional error={formState.errors.dateRequired?.message}>
+                    <Input id="dateRequired" type="date" min={today} {...register('dateRequired')} />
+                  </Field>
+                  <Field label="Time" htmlFor="timeRequired" optional error={formState.errors.timeRequired?.message}>
+                    <Input id="timeRequired" type="time" {...register('timeRequired')} />
+                  </Field>
+                </div>
+                <p className="-mt-3 text-[13px] text-muted">
+                  Your request, not a guarantee. The woodmill confirms the completion date when it accepts the order, based on workload.
+                  Without a date, the woodmill works to its standard turnaround.
+                </p>
                 <Field
-                  label="Date required"
-                  htmlFor="dateRequired"
-                  optional
-                  error={formState.errors.dateRequired?.message}
-                  hint="Helps the woodmill plan. It is not a guaranteed completion date."
+                  label="Priority"
+                  hint="Standard orders are handled first come, first served. Urgent requests need approval from your team leader or a manager before they move ahead."
                 >
-                  <Input id="dateRequired" type="date" min={today} className="sm:max-w-60" {...register('dateRequired')} />
-                </Field>
-                <Field label="Priority request" hint="The woodmill operator sets the final priority.">
                   <ChoiceChips
                     name="Priority request"
                     options={[
-                      { value: 'normal', label: 'Normal' },
+                      { value: 'normal', label: 'Standard' },
                       { value: 'urgent', label: 'Urgent' }
                     ]}
                     value={priority}

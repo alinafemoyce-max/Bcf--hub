@@ -1,31 +1,31 @@
 import { cookies } from 'next/headers';
-import { DEMO_EMPLOYEE, DEMO_OPERATOR } from '@/lib/config';
+import { getDb } from './db';
+import { getSignedInUser } from './org';
+import type { SignedInUser } from '@/lib/types';
 
 /**
- * DEMONSTRATION ROLES — NOT AUTHENTICATION.
+ * SIMULATED SIGN-IN — NOT AUTHENTICATION.
  *
- * In demo mode the presenter can switch between the fictional employee and operator views with a
- * cookie. This is deliberately simple and is clearly labelled in the UI. It must never be used in
- * a production deployment: set DEMO_MODE=false and the role switch is disabled, and every operator
- * endpoint refuses access until real enterprise sign-in (for example Microsoft Entra ID) is added.
+ * In demo mode the presenter picks one of the fictional demo identities. The browser only stores
+ * WHICH identity was picked; that person's role and approval areas are always read from the
+ * database on the server, and every action is checked against them there.
+ *
+ * There is no password, so anyone using a demo can pick any identity. With DEMO_MODE=false the
+ * identity picker is switched off and every protected action is refused until real company
+ * sign-in (for example Microsoft Entra ID) replaces this module.
  */
 
-export type DemoRole = 'employee' | 'operator';
-export const ROLE_COOKIE = 'wf_role';
+export const IDENTITY_COOKIE = 'wf_user';
 export const ACCESS_COOKIE = 'wf_access';
 
 export function isDemoMode(): boolean {
   return process.env.DEMO_MODE !== 'false';
 }
 
-export async function getDemoRole(): Promise<DemoRole | null> {
+/** The signed-in demo identity, or null. */
+export async function getCurrentUser(): Promise<SignedInUser | null> {
   if (!isDemoMode()) return null;
-  const value = (await cookies()).get(ROLE_COOKIE)?.value;
-  return value === 'employee' || value === 'operator' ? value : null;
-}
-
-export function demoIdentity(role: DemoRole) {
-  return role === 'operator'
-    ? { name: DEMO_OPERATOR.name, title: DEMO_OPERATOR.role, clockNumber: DEMO_OPERATOR.clockNumber }
-    : { name: DEMO_EMPLOYEE.name, title: `${DEMO_EMPLOYEE.department} · ${DEMO_EMPLOYEE.productionLine}`, clockNumber: DEMO_EMPLOYEE.clockNumber };
+  const id = (await cookies()).get(IDENTITY_COOKIE)?.value;
+  if (!id) return null;
+  return getSignedInUser(await getDb(), id);
 }

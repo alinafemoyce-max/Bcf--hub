@@ -14,13 +14,13 @@ const STEP_HELP: Record<string, string> = {
 
 /**
  * Main-path progress (Submitted → Accepted → In Progress → Ready → Collected) with the time each
- * step was reached. Off-path states (clarification, rejection, cancellation) are shown separately.
+ * step was reached. Off-path states (On Hold, Cancelled) are shown separately.
  */
 export function StatusTimeline({ status, history }: { status: OrderStatus; history: HistoryEntry[] }) {
   const reachedAt = new Map<OrderStatus, string>();
   for (const h of history) if (h.eventType === 'status') reachedAt.set(h.newStatus, h.changedAt);
 
-  // For off-path states (clarification, rejected, cancelled) show the main-path steps already reached.
+  // For off-path states (On Hold, Cancelled) show the main-path steps already reached.
   const onPath = MAIN_PATH.includes(status);
   let currentIndex = MAIN_PATH.indexOf(status);
   if (!onPath) {

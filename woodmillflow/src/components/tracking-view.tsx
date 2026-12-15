@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import useSWR from 'swr';
 import { toast } from 'sonner';
-import { AlertTriangle, Ban, HelpCircle, MessageSquare, PackageCheck, RefreshCw, Send, XCircle } from 'lucide-react';
+import { AlertTriangle, Ban, CalendarClock, HelpCircle, MessageSquare, PackageCheck, RefreshCw, Send, XCircle } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
@@ -12,7 +12,7 @@ import { Field, Textarea } from '@/components/ui/form';
 import { StatusBadge } from '@/components/status';
 import { StatusTimeline } from '@/components/timeline';
 import { ItemSpecTable } from '@/components/order-items';
-import { Meta, MetaGrid, RequiredDate, SubmittedAt } from '@/components/order-meta';
+import { Meta, MetaGrid, SubmittedAt } from '@/components/order-meta';
 import { api, ApiError, fetcher, saveToken } from '@/lib/client';
 import { COLLECTION_POINT } from '@/lib/config';
 import { PRIORITY_LABELS, STATUS_LABELS } from '@/lib/domain';
@@ -61,7 +61,12 @@ export function TrackingView({ token }: { token: string }) {
   const o = data.order;
   const last = o.history.at(-1);
   const lastMessage = [...o.history].reverse().find((h) => h.comment && h.changedByRole === 'operator');
-  const messages = o.history.filter((h) => h.comment);
+  const messages = o.history.filter((h) => h.comment && (h.eventType === 'status' || h.eventType === 'message'));
+  const lastHold = [...o.history].reverse().find((h) => h.eventType === 'status' && h.newStatus === 'on_hold');
+  // Changes to a confirmed date (not the first confirmation) are shown prominently to the requester.
+  const latestDateChange = [...o.history].reverse().find(
+    (h) => h.eventType === 'deadline' && (h.previousStatus === h.newStatus || (!!h.detailFrom && h.detailFrom !== h.detailTo))
+  );
 
   const refresh = async () => {
     await mutate();
@@ -131,23 +136,24 @@ export function TrackingView({ token }: { token: string }) {
               {lastMessage?.newStatus === 'ready' && lastMessage.comment && <span className="mt-1 block">Woodmill note: “{lastMessage.comment}”</span>}
             </Banner>
           )}
-          {o.status === 'clarification_required' && (
-            <Banner tone="warn" icon={HelpCircle} title="The woodmill has a question">
-              {lastMessage?.comment ?? 'Please contact the woodmill.'}
-            </Banner>
-          )}
-          {o.status === 'rejected' && (
-            <Banner tone="danger" icon={AlertTriangle} title="This request was not accepted">
-              {lastMessage?.comment}
+          {o.status === 'on_hold' && (
+            <Banner tone="warn" icon={HelpCircle} title={o.statusReason === 'Awaiting information' ? 'The woodmill needs more information' : 'Your order is on hold'} testId="hold-banner">
+              <span className="font-semibold">{o.statusReason}.</span> {lastHold?.comment && lastHold.comment !== o.statusReason ? lastHold.comment.replace(`${o.statusReason} — `, '') : ''}
             </Banner>
           )}
           {o.status === 'cancelled' && (
-            <Banner tone="muted" icon={Ban} title="This request was cancelled">
+            <Banner tone={o.statusReason === 'Rejected by woodmill' ? 'danger' : 'muted'} icon={o.statusReason === 'Rejected by woodmill' ? AlertTriangle : Ban} title={o.statusReason === 'Rejected by woodmill' ? 'This request was not accepted' : 'This request was cancelled'}>
               {last?.comment}
             </Banner>
           )}
+          {latestDateChange && o.status !== 'collected' && o.status !== 'cancelled' && (
+            <Banner tone="warn" icon={CalendarClock} title="The woodmill changed your completion date" testId="date-change-banner">
+              {latestDateChange.detailFrom ? `${formatUkDateTime(latestDateChange.detailFrom)} → ` : ''}
+              <strong>{latestDateChange.detailTo ? formatUkDateTime(latestDateChange.detailTo) : ''}</strong>. Reason: {latestDateChange.comment}
+            </Banner>
+          )}
 
-          {o.status === 'clarification_required' && (
+          {o.status === 'on_hold' && (
             <div className="space-y-3 border-t border-line px-5 py-4 sm:px-6">
               <Field label="Reply to the woodmill" htmlFor="reply" error={replyError}>
                 <Textarea id="reply" rows={3} value={reply} onChange={(e) => setReply(e.target.value)} maxLength={1000} placeholder="Type your answer…" />
@@ -180,18 +186,31 @@ export function TrackingView({ token }: { token: string }) {
               <Meta label="Clock number">
                 <span className="tabular">{o.requesterClock}</span>
               </Meta>
+              <Meta label="Shed">{o.shed ?? <span className="font-normal text-subtle">Not recorded</span>}</Meta>
               <Meta label="Department">{o.department}</Meta>
               <Meta label="Production line">{o.productionLine}</Meta>
-              <Meta label="Hull reference">{o.hullReference ?? <span className="font-normal text-subtle">—</span>}</Meta>
+              <Meta label="Boat / hull number">{o.hullReference ?? <span className="font-normal text-subtle">—</span>}</Meta>
               <Meta label="Submitted">
                 <SubmittedAt value={o.submittedAt} />
               </Meta>
-              <Meta label="Date required">
-                <RequiredDate value={o.dateRequired} />
+              <Meta label="You asked for">
+                {o.requestedCompletionAt ? <span className="tabular">{formatUkDateTime(o.requestedCompletionAt)}</span> : <span className="font-normal text-subtle">No date given</span>}
+              </Meta>
+              <Meta label="Woodmill confirmed">
+                <span data-testid="tracking-confirmed">
+                  {o.confirmedCompletionAt ? <span className="tabular">{formatUkDateTime(o.confirmedCompletionAt)}</span> : <span className="font-normal text-subtle">Not yet confirmed</span>}
+                </span>
               </Meta>
               <Meta label="Priority">
-                {o.approvedPriority ? PRIORITY_LABELS[o.approvedPriority] : 'Not yet set by woodmill'}
-                {o.requestedPriority === 'urgent' && <span className="block text-xs font-normal text-muted">You requested: Urgent</span>}
+                <span data-testid="tracking-priority">{PRIORITY_LABELS[o.priority]}</span>
+                {o.urgency && (
+                  <span className="block text-xs font-normal text-muted">
+                    {o.urgency.status === 'pending' && 'Urgent requested — awaiting approval by your team leader or a manager'}
+                    {o.urgency.status === 'approved' && `Urgent approved by ${o.urgency.decidedBy}`}
+                    {o.urgency.status === 'declined' && `Urgent declined by ${o.urgency.decidedBy}: ${o.urgency.decisionReason}`}
+                    {o.urgency.status === 'revoked' && `Returned to Standard by ${o.urgency.decidedBy}: ${o.urgency.decisionReason}`}
+                  </span>
+                )}
               </Meta>
             </MetaGrid>
             {o.notes && (
@@ -240,7 +259,7 @@ export function TrackingView({ token }: { token: string }) {
           </Card>
         )}
 
-        {(o.status === 'submitted' || o.status === 'clarification_required') && (
+        {(o.status === 'submitted' || (o.status === 'on_hold' && o.holdFromStatus === 'submitted')) && (
           <Button variant="danger" className="w-full" onClick={() => setCancelOpen(true)}>
             <Ban aria-hidden /> Cancel this request
           </Button>

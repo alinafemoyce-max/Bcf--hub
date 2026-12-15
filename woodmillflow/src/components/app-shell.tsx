@@ -12,16 +12,24 @@ import {
   Menu,
   QrCode,
   Settings2,
+  ShieldCheck,
+  SlidersHorizontal,
   type LucideIcon
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { DemoNotice, Wordmark } from './brand';
 import { Dialog, DialogContent } from './ui/dialog';
 import { cn } from '@/lib/utils';
-import { switchRole } from '@/lib/client';
-import { DEMO_EMPLOYEE, DEMO_OPERATOR } from '@/lib/config';
+import { switchIdentity } from '@/lib/client';
+import { ROLE_LABELS, type UserRole } from '@/lib/domain';
+import type { SignedInUser } from '@/lib/types';
 
-export type ShellRole = 'employee' | 'operator' | null;
+export interface DemoIdentity {
+  id: string;
+  name: string;
+  role: UserRole;
+  job_title: string | null;
+}
 
 interface NavItem {
   href: string;
@@ -30,25 +38,48 @@ interface NavItem {
   icon: LucideIcon;
 }
 
-const NAV: { heading: string; items: NavItem[] }[] = [
-  { heading: '', items: [{ href: '/', label: 'Home', icon: Home }] },
-  {
-    heading: 'Employee',
-    items: [
-      { href: '/request', label: 'New Request', short: 'Request', icon: ClipboardPlus },
-      { href: '/requests', label: 'My Requests', short: 'My requests', icon: ClipboardList }
-    ]
-  },
-  { heading: 'Woodmill', items: [{ href: '/operator', label: 'Work Queue', short: 'Queue', icon: Factory }] },
-  {
+/** Where each role starts after choosing a demo identity. */
+export function homeFor(role: UserRole): string {
+  if (role === 'operator') return '/operator';
+  if (role === 'team_leader' || role === 'manager') return '/approvals';
+  if (role === 'admin') return '/admin';
+  return '/request';
+}
+
+/** Menu for the signed-in role. Pages and the server enforce access; the menu just hides what is not relevant. */
+function navFor(role: UserRole | null): { heading: string; items: NavItem[] }[] {
+  const groups: { heading: string; items: NavItem[] }[] = [
+    { heading: '', items: [{ href: '/', label: 'Home', icon: Home }] },
+    {
+      heading: 'Employee',
+      items: [
+        { href: '/request', label: 'New Request', short: 'Request', icon: ClipboardPlus },
+        { href: '/requests', label: 'My Requests', short: 'My requests', icon: ClipboardList }
+      ]
+    }
+  ];
+  if (role === 'operator') {
+    groups.push({ heading: 'Woodmill', items: [{ href: '/operator', label: 'Work Queue', short: 'Queue', icon: Factory }] });
+  }
+  if (role === 'team_leader' || role === 'manager') {
+    groups.push({
+      heading: role === 'manager' ? 'Management' : 'Team leader',
+      items: [{ href: '/approvals', label: 'Approvals & Area Orders', short: 'Approvals', icon: ShieldCheck }]
+    });
+  }
+  if (role === 'admin') {
+    groups.push({ heading: 'Administration', items: [{ href: '/admin', label: 'Configuration', short: 'Admin', icon: SlidersHorizontal }] });
+  }
+  groups.push({
     heading: 'Demonstration',
     items: [
       { href: '/qr', label: 'QR Code & Poster', icon: QrCode },
       { href: '/guide', label: 'Presentation Guide', icon: BookOpen },
       { href: '/demo', label: 'Demo Settings', icon: Settings2 }
     ]
-  }
-];
+  });
+  return groups;
+}
 
 function isActive(pathname: string, href: string) {
   if (href === '/') return pathname === '/';
@@ -56,17 +87,30 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function RoleSwitch({ role, compact, onSwitched }: { role: ShellRole; compact?: boolean; onSwitched?: () => void }) {
+/** Simulated sign-in: pick a fictional demo identity. The server decides what that person may do. */
+export function IdentityPicker({
+  user,
+  identities,
+  compact,
+  onSwitched
+}: {
+  user: SignedInUser | null;
+  identities: DemoIdentity[];
+  compact?: boolean;
+  onSwitched?: () => void;
+}) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const change = (next: 'employee' | 'operator') => {
-    if (next === role) return;
+  const roles = [...new Set(identities.map((i) => i.role))];
+  const change = (id: string) => {
+    const next = identities.find((i) => i.id === id);
+    if (!next || next.id === user?.id) return;
     start(async () => {
       try {
-        await switchRole(next);
-        toast.success(next === 'operator' ? `Now viewing as ${DEMO_OPERATOR.name} (Woodmill Operator)` : `Now viewing as ${DEMO_EMPLOYEE.name} (Employee)`);
+        await switchIdentity(next.id);
+        toast.success(`Signed in (simulated) as ${next.name}, ${ROLE_LABELS[next.role]}`);
         onSwitched?.();
-        router.push(next === 'operator' ? '/operator' : '/request');
+        router.push(homeFor(next.role));
         router.refresh();
       } catch (e) {
         toast.error((e as Error).message);
@@ -74,59 +118,72 @@ export function RoleSwitch({ role, compact, onSwitched }: { role: ShellRole; com
     });
   };
   return (
-    <div
-      role="radiogroup"
-      aria-label="Demo role"
-      className={cn('inline-flex rounded-lg bg-surface p-1 ring-1 ring-line', pending && 'opacity-60', compact ? 'w-full' : '')}
-    >
-      {(['employee', 'operator'] as const).map((r) => (
-        <button
-          key={r}
-          type="button"
-          role="radio"
-          aria-checked={role === r}
-          disabled={pending}
-          data-testid={`role-${r}`}
-          onClick={() => change(r)}
-          className={cn(
-            'flex-1 whitespace-nowrap rounded-md px-3 py-1.5 text-[13px] font-semibold transition-colors',
-            compact && 'py-2.5 text-sm',
-            role === r ? 'bg-white text-navy shadow-card ring-1 ring-line' : 'text-muted hover:text-ink'
-          )}
-        >
-          {r === 'employee' ? 'Employee' : 'Woodmill Operator'}
-        </button>
-      ))}
-    </div>
+    <label className={cn('flex flex-col gap-1', compact ? 'w-full' : 'w-64')}>
+      <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">Demo sign-in (simulated)</span>
+      <select
+        className={cn(
+          'h-11 w-full rounded-lg border border-line-strong bg-white px-3 text-[15px] font-semibold text-ink focus:border-marine focus:outline-none focus:ring-3 focus:ring-accent/25',
+          pending && 'opacity-60'
+        )}
+        value={user?.id ?? ''}
+        disabled={pending}
+        onChange={(e) => change(e.target.value)}
+        data-testid={compact ? 'identity-picker-menu' : 'identity-picker'}
+        aria-label="Demo sign-in (simulated)"
+      >
+        <option value="" disabled>
+          Choose a demo identity…
+        </option>
+        {roles.map((role) => (
+          <optgroup key={role} label={ROLE_LABELS[role]}>
+            {identities
+              .filter((i) => i.role === role)
+              .map((i) => (
+                <option key={i.id} value={i.id}>
+                  {i.name}
+                  {i.job_title ? ` — ${i.job_title}` : ''}
+                </option>
+              ))}
+          </optgroup>
+        ))}
+      </select>
+    </label>
   );
 }
 
-function RoleIdentity({ role }: { role: ShellRole }) {
-  if (!role) return <span className="text-sm text-muted">Choose a demo role</span>;
-  const who = role === 'operator' ? DEMO_OPERATOR : DEMO_EMPLOYEE;
-  const sub = role === 'operator' ? DEMO_OPERATOR.role : `Clock ${DEMO_EMPLOYEE.clockNumber} · ${DEMO_EMPLOYEE.department}`;
+function Identity({ user }: { user: SignedInUser | null }) {
+  if (!user) return <span className="text-sm text-muted">Not signed in</span>;
   return (
     <span className="flex items-center gap-2.5">
-      <span className="grid size-9 place-items-center rounded-full bg-navy text-[13px] font-bold text-white">
-        {who.name.split(' ').map((p) => p[0]).join('')}
+      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-navy text-[13px] font-bold text-white">
+        {user.name.split(' ').map((p) => p[0]).join('')}
       </span>
-      <span className="leading-tight">
-        <span className="block text-sm font-semibold text-ink">{who.name}</span>
-        <span className="block text-xs text-muted">{sub}</span>
+      <span className="min-w-0 leading-tight">
+        <span className="block truncate text-sm font-semibold text-ink">{user.name}</span>
+        <span className="block truncate text-xs text-muted">{user.jobTitle ?? ROLE_LABELS[user.role]}</span>
       </span>
     </span>
   );
 }
 
-export function AppShell({ role, children }: { role: ShellRole; children: React.ReactNode }) {
+export function AppShell({
+  user,
+  identities,
+  children
+}: {
+  user: SignedInUser | null;
+  identities: DemoIdentity[];
+  children: React.ReactNode;
+}) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const focusMode = pathname === '/request';
-
+  const nav = navFor(user?.role ?? null);
+  const roleItem = nav.flatMap((g) => g.items).find((i) => ['/operator', '/approvals', '/admin'].includes(i.href));
   const bottom: NavItem[] = [
     { href: '/request', label: 'Request', icon: ClipboardPlus },
     { href: '/requests', label: 'My requests', icon: ClipboardList },
-    { href: '/operator', label: 'Queue', icon: Factory }
+    ...(roleItem ? [{ ...roleItem, label: roleItem.short ?? roleItem.label }] : [{ href: '/', label: 'Home', icon: Home }])
   ];
 
   return (
@@ -137,7 +194,7 @@ export function AppShell({ role, children }: { role: ShellRole; children: React.
           <Wordmark inverted />
         </Link>
         <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4" aria-label="Main">
-          {NAV.map((group) => (
+          {nav.map((group) => (
             <div key={group.heading || 'root'}>
               {group.heading && (
                 <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-white/45">{group.heading}</p>
@@ -166,23 +223,23 @@ export function AppShell({ role, children }: { role: ShellRole; children: React.
           ))}
         </nav>
         <div className="border-t border-white/10 p-4 text-xs leading-relaxed text-white/50">
-          Independent concept demonstration using fictional data. Not an official Sunseeker system.
+          Independent concept demonstration using fictional data. Sign-in is simulated. Not an official Sunseeker system.
         </div>
       </aside>
 
       {/* Header */}
       <header className="sticky top-0 z-20 border-b border-line bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/85">
-        <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6 lg:h-16">
+        <div className="flex min-h-14 items-center justify-between gap-3 px-4 py-2 sm:px-6 lg:min-h-16">
           <Link href="/" className="lg:hidden" aria-label="WoodmillFlow home">
             <Wordmark />
           </Link>
           <div className="hidden lg:block">
             <DemoNotice />
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-4">
             <div className="hidden items-center gap-4 md:flex">
-              <RoleIdentity role={role} />
-              <RoleSwitch role={role} />
+              <Identity user={user} />
+              <IdentityPicker user={user} identities={identities} />
             </div>
             <button
               type="button"
@@ -215,10 +272,7 @@ export function AppShell({ role, children }: { role: ShellRole; children: React.
                   <Link
                     href={item.href}
                     aria-current={active ? 'page' : undefined}
-                    className={cn(
-                      'flex h-16 flex-col items-center justify-center gap-1 text-[11.5px] font-semibold',
-                      active ? 'text-marine' : 'text-muted'
-                    )}
+                    className={cn('flex h-16 flex-col items-center justify-center gap-1 text-[11.5px] font-semibold', active ? 'text-marine' : 'text-muted')}
                   >
                     <item.icon className="size-6" aria-hidden />
                     {item.label}
@@ -244,12 +298,11 @@ export function AppShell({ role, children }: { role: ShellRole; children: React.
         <DialogContent title="WoodmillFlow" description="Independent concept demonstration — fictional data">
           <div className="space-y-5">
             <div className="space-y-3">
-              <p className="text-xs font-semibold uppercase tracking-[0.1em] text-muted">Demo role</p>
-              <RoleIdentity role={role} />
-              <RoleSwitch role={role} compact onSwitched={() => setMenuOpen(false)} />
+              <Identity user={user} />
+              <IdentityPicker user={user} identities={identities} compact onSwitched={() => setMenuOpen(false)} />
             </div>
             <nav className="grid gap-1" aria-label="Menu">
-              {NAV.flatMap((g) => g.items).map((item) => (
+              {nav.flatMap((g) => g.items).map((item) => (
                 <Link
                   key={item.href}
                   href={item.href}

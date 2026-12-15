@@ -4,13 +4,13 @@ import { ClipboardPlus } from 'lucide-react';
 import { PageHeader } from '@/components/page-header';
 import { MyRequests } from '@/components/my-requests';
 import { buttonVariants } from '@/components/ui/button';
-import { getDemoRole } from '@/server/session';
+import { getCurrentUser } from '@/server/session';
 
 export const metadata: Metadata = { title: 'My Requests' };
 export const dynamic = 'force-dynamic';
 
 export default async function MyRequestsPage() {
-  const role = await getDemoRole();
+  const user = await getCurrentUser();
   return (
     <>
       <PageHeader
@@ -23,7 +23,7 @@ export default async function MyRequestsPage() {
           </Link>
         }
       />
-      <MyRequests demoEmployee={role === 'employee'} />
+      <MyRequests demoEmployee={Boolean(user)} />
     </>
   );
 }
